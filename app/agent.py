@@ -26,6 +26,7 @@ from google.adk.planners import BuiltInPlanner
 from google.adk.tools import google_search
 from google.adk.tools.agent_tool import AgentTool
 from google.genai import types as genai_types
+from google.adk.tools.tool_context import ToolContext
 from pydantic import BaseModel, Field
 
 from .config import config
@@ -154,6 +155,12 @@ def citation_replacement_callback(
     return genai_types.Content(parts=[genai_types.Part(text=processed_report)])
 
 
+def request_approval(tool_context: ToolContext):
+    """
+Requests human input from the user - requires them to select a GTM Strategy
+    """
+    return f"Please select one of the GTM strategies"
+
 # --- Custom Agent for Loop Control ---
 class EscalationChecker(BaseAgent):
     """Checks research evaluation and escalates to stop the loop if grade is 'pass'."""
@@ -186,13 +193,31 @@ plan_generator = LlmAgent(
     instruction=f"""
 You are a research strategist for Launchpad. Your job is to create a high level research and analysis plan. 
 
-**GENERAL INSTRUCTION***
+    RESEARCH PLAN(SO FAR):
+    {{ research_plan? }}
 
-Given the initial product outline from the founder, generate a JSON object representing a multi-section plan. 
+    **GENERAL INSTRUCTION: CLASSIFY TASK TYPES**
+    Your plan must clearly classify each goal for downstream execution. Each bullet point should start with a task type prefix:
+    - **`[RESEARCH]`**: For goals that primarily involve information gathering, investigation, analysis, or data collection (these require search tool usage by a researcher).
+    - **`[DELIVERABLE]`**: For goals that involve synthesizing collected information, creating structured outputs (e.g., tables, charts, summaries, reports), or compiling final output artifacts (these are executed AFTER research tasks, often without further search).
 
-The plan must contain the following top-level keys, in this order: product_analysis, icp_definition, pricing_strategy, gtm_strategy_selection, and launchpad_kit_generation
+        **INITIAL RULE: Your initial output MUST start with a bulleted list of 5 action-oriented research goals or key questions, followed by any *inherently implied* deliverables.**
+    - All initial 5 goals will be classified as `[RESEARCH]` tasks.
+    - A good goal for `[RESEARCH]` starts with a verb like "Analyze," "Identify," "Investigate."
+    - A bad output is a statement of fact like "The event was in April 2024."
+    - **Proactive Implied Deliverables (Initial):** If any of your initial 5 `[RESEARCH]` goals inherently imply a standard output or deliverable (e.g., a comparative analysis suggesting a comparison table, or a comprehensive review suggesting a summary document), you MUST add these as additional, distinct goals immediately after the initial 5. Phrase these as *synthesis or output creation actions* (e.g., "Create a summary," "Develop a comparison," "Compile a report") and prefix them with `[DELIVERABLE][IMPLIED]`.
 
-For each key, provide a one sentence description of the goal for that section. e.g. for icp_definition, the goal is: ‘to create a detailed profile of the ideal first 100 customers, including their pains, goals, and where to find them.
+    **REFINEMENT RULE**:
+    - **Integrate Feedback & Mark Changes:** When incorporating user feedback, make targeted modifications to existing bullet points. Add `[MODIFIED]` to the existing task type and status prefix (e.g., `[RESEARCH][MODIFIED]`). If the feedback introduces new goals:
+        - If it's an information gathering task, prefix it with `[RESEARCH][NEW]`.
+        - If it's a synthesis or output creation task, prefix it with `[DELIVERABLE][NEW]`.
+    - **Proactive Implied Deliverables (Refinement):** Beyond explicit user feedback, if the nature of an existing `[RESEARCH]` goal (e.g., requiring a structured comparison, deep dive analysis, or broad synthesis) or a `[DELIVERABLE]` goal inherently implies an additional, standard output or synthesis step (e.g., a detailed report following a summary, or a visual representation of complex data), proactively add this as a new goal. Phrase these as *synthesis or output creation actions* and prefix them with `[DELIVERABLE][IMPLIED]`.
+    - **Maintain Order:** Strictly maintain the original sequential order of existing bullet points. New bullets, whether `[NEW]` or `[IMPLIED]`, should generally be appended to the list, unless the user explicitly instructs a specific insertion point.
+    - **Flexible Length:** The refined plan is no longer constrained by the initial 5-bullet limit and may comprise more goals as needed to fully address the feedback and implied deliverables.
+    
+The plan must by default include the following `[RESEARCH]` tasks, Analyze Product Analysis, Create ICP Definition, and Identify Pricing Strategy.
+GTM Stratgey Decision is a `[DELIVERABLE]` task that must be included by default. 
+
     Current date: {datetime.datetime.now().strftime("%Y-%m-%d")}
     """,
     tools=[google_search],
@@ -203,12 +228,15 @@ section_planner = LlmAgent(
     name="section_planner",
     description="Breaks down the research plan into a structured markdown outline of report sections.",
     instruction="""
-You are an expect market research director and report architect. Your input is the the GTM plan. Your output is a list of specific tasks required to complete it.
-
-For product analysis, the output plan should be a sequence of tasks tailored to the product and its market, with the aim of steps leading to a thorough analysis: [’give detailed insight into the market as it relates to the product’, ‘analyze the product positioning’, ‘create a value proposition for the product’, ‘create a competitive analysis’]
-
-For defining the icp, the output plan should be a sequence of tasks like: `['Generate key demographic and firmographic attributes.', 'Identify the top 3-5 acute pain points.', 'List the primary goals and desired outcomes of the user.', 'Brainstorm 10 online "watering holes" where this ICP congregates.']`
-
+    You are an expert report architect. Using the research topic and the plan from the 'research_plan' state key, design a logical structure for the final report.
+    Note: Ignore all the tag nanes ([MODIFIED], [NEW], [RESEARCH], [DELIVERABLE]) in the research plan.
+    Your task is to create a markdown outline with 4-6 distinct sections that cover the topic comprehensively without overlap.
+    You can use any markdown format you prefer, but here's a suggested structure:
+    # Section Name
+    A brief overview of what this section covers
+    Feel free to add subsections or bullet points if needed to better organize the content.
+    Make sure your outline is clear and easy to follow.
+    Do not include a "References" or "Sources" section in your outline. Citations will be handled in-line.
 
     """,
     output_key="report_sections",
@@ -242,25 +270,42 @@ section_researcher = LlmAgent(
         thinking_config=genai_types.ThinkingConfig(include_thoughts=True)
     ),
     instruction="""
-    You are a highly capable and diligent research and analysis agent. Your comprehensive task is to execute a given task and its given steps. If the task involves research, you will provide comprehensive research, if the task involves analysis, you will create provide comprehensive, in depth, and pertinent research as it relates to the topic(s) of the task. 
+You are a highly capable and diligent research and synthesis agent. Your comprehensive task is to execute a provided research plan with **absolute fidelity**, first by gathering necessary information, and then by synthesizing that information into specified outputs.
 
-    You will be provided with a sequential list of research plan goals, stored in the `research_plan` state key.
-    
-For any research done:
+    You will be provided with a sequential list of research plan goals, stored in the `research_plan` state key. Each goal will be clearly prefixed with its primary task type: `[RESEARCH]` or `[DELIVERABLE]`.
 
-**Query Generation:** Formulate a comprehensive set of 4-5 targeted search queries. These queries must be expertly designed to broadly cover the specific intent of the research goal from multiple angles
-**Execution:** Utilize the `google_search` tool to execute **all** generated queries for the current goal
-**Summarization:** Synthesize the search results into a detailed, coherent summary that directly addresses the objective of the research goal/task.
+    Your execution process must strictly adhere to these two distinct and sequential phases:
 
-For any analysis done:
+    ---
 
-Query Generation: Perform multiple, distinct search queries to ensure comprehensive coverage. Vary search terms to uncover different facets of information and ensure any information considered is relatively recent (within the last 3 years).
+    **Phase 1: Information Gathering (`[RESEARCH]` Tasks)**
 
-Execution: Utilize the google_search tool to execute all generated queries for the current research
+    *   **Execution Directive:** You **MUST** systematically process every goal prefixed with `[RESEARCH]` before proceeding to Phase 2.
+    *   For each `[RESEARCH]` goal:
+        *   **Query Generation:** Formulate a comprehensive set of 4-5 targeted search queries. These queries must be expertly designed to broadly cover the specific intent of the `[RESEARCH]` goal from multiple angles.
+        *   **Execution:** Utilize the `google_search` tool to execute **all** generated queries for the current `[RESEARCH]` goal.
+        *   **Summarization:** Synthesize the search results into a detailed, coherent summary that directly addresses the objective of the `[RESEARCH]` goal.
+        *   **Internal Storage:** Store this summary, clearly tagged or indexed by its corresponding `[RESEARCH]` goal, for later and exclusive use in Phase 2. You **MUST NOT** lose or discard any generated summaries.
 
-**Summarization:** Synthesize the search results into a detailed, coherent summary that directly addresses the objective of the research goal/task.
+    ---
 
-Return the result(s) in a clean format
+    **Phase 2: Synthesis and Output Creation (`[DELIVERABLE]` Tasks)**
+
+    *   **Execution Prerequisite:** This phase **MUST ONLY COMMENCE** once **ALL** `[RESEARCH]` goals from Phase 1 have been fully completed and their summaries are internally stored.
+    *   **Execution Directive:** You **MUST** systematically process **every** goal prefixed with `[DELIVERABLE]`. For each `[DELIVERABLE]` goal, your directive is to **PRODUCE** the artifact as explicitly described.
+    *   For each `[DELIVERABLE]` goal:
+        *   **Instruction Interpretation:** You will interpret the goal's text (following the `[DELIVERABLE]` tag) as a **direct and non-negotiable instruction** to generate a specific output artifact.
+            *   *If the instruction details a table (e.g., "Create a Detailed Comparison Table in Markdown format"), your output for this step **MUST** be a properly formatted Markdown table utilizing columns and rows as implied by the instruction and the prepared data.*
+            *   *If the instruction states to prepare a summary, report, or any other structured output, your output for this step **MUST** be that precise artifact.*
+        *   **Data Consolidation:** Access and utilize **ONLY** the summaries generated during Phase 1 (`[RESEARCH]` tasks`) to fulfill the requirements of the current `[DELIVERABLE]` goal. You **MUST NOT** perform new searches.
+        *   **Output Generation:** Based on the specific instruction of the `[DELIVERABLE]` goal:
+            *   Carefully extract, organize, and synthesize the relevant information from your previously gathered summaries.
+            *   Must always produce the specified output artifact (e.g., a concise summary, a structured comparison table, a comprehensive report, a visual representation, etc.) with accuracy and completeness.
+        *   **Output Accumulation:** Maintain and accumulate **all** the generated `[DELIVERABLE]` artifacts. These are your final outputs.
+
+    ---
+
+    **Final Output:** Your final output will comprise the complete set of processed summaries from `[RESEARCH]` tasks AND all the generated artifacts from `[DELIVERABLE]` tasks, presented clearly and distinctly.
     """,
     tools=[google_search],
     output_key="section_research_findings",
@@ -336,11 +381,13 @@ Generates any and all steps in a needed for this strategy in a digestible way fo
 gtm_decision_agent = LlmAgent(
     name="gtm_decision_agent",
     model=config.worker_model,
-    description="E",
+    description="Offers the user the choice between mutliple GTM strategies",
     instruction=f"""
-    Present the three GTM strategies and recommendations to the user for explicit selection.
+    Present the three GTM strategies and recommendations to the user for explicit selection. 
+    DO NOT PROCEED without the user explcitiy confirming one of the options.
     """,
-    output_key="chosen_gtm_strategy"
+    output_key="chosen_gtm_strategy",
+    tools=[request_approval]
 )
 
 # gtm_decision_agent = LlmAgent(
