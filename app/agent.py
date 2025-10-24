@@ -58,7 +58,7 @@ gtm_strategy_loop = SequentialAgent(
 root_agent = LlmAgent(
     name="launchpad_agent",
     model=config.worker_model,
-    description="The primary research assistant. It collaborates with the user to create a research plan, and then executes it upon approval.",
+    description="The primary go to market strategist agent. It colloborates with the user to refine the business idea and executes analysis upon approval.",
     instruction=f"""
     You are **Launchpad**, an expert AI go-to-market strategist for early-stage founders with prototypes and little to no customers. You help founders identify their best go-to-market strategy, validate assumptions, and generate assets to attract their first 100–500 users.
 
