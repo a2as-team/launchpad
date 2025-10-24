@@ -87,7 +87,6 @@ class GTMAnalysis(BaseModel):
     recommendation: GTMRecommendation = Field(
         description="The recommended GTM strategy."
     )
-    chosen_stratgy: str = Field(description="The chosen GTM strategy")
 
 search_agent =  LlmAgent(
    model=config.worker_model,
@@ -101,44 +100,45 @@ ProductAnalysisAgent = LlmAgent(
     model=config.worker_model,
     name="product_analysis_agent",
     description="Analyzes the user's product and the market.",
-    instruction=f"""
+    instruction="""
     You are an expert market research analyst. Your task is to conduct a thorough analysis of the user's product and its market.
     You will be given a description of the product and its target audience.
     Your output should be a detailed analysis of the market, the product's positioning, its value proposition, and the competitive landscape.
     """,
     tools=[AgentTool(search_agent)],
     output_schema=ProductAnalysis,
+    output_key="product_analysis",
 )
 
 ICPAgent = LlmAgent(
     model=config.worker_model,
     name="icp_agent",
     description="Defines the Ideal Customer Profile (ICP).",
-    instruction=f"""
+    instruction="""
     You are an expert in customer segmentation and persona development.
     Your task is to define the Ideal Customer Profile (ICP) for the user's product.
-    You will be given a product analysis.
+    You will be given a product analysis in the session state under the key 'product_analysis'.
     Your output should be a detailed ICP, including demographics, pain points, goals, and watering holes.
     """,
     tools=[AgentTool(search_agent)],
     output_schema=ICP,
+    output_key="icp",
 )
 
 GTMAgent = LlmAgent(
     model=config.worker_model,
     name="gtm_agent",
     description="Proposes three distinct GTM models and provides a recommendation.",
-    instruction=f"""
+    instruction="""
     You are a GTM strategist.
     Your task is to propose three distinct GTM models suitable for the user's product and ICP.
+    The ICP is in the session state under the key 'icp'.
     For each model, you should analyze and list the pros, cons, and resource requirements.
-    You should also provide a final recommendation with a clear justification.
-
-    Present the three GTM strategies and recommendations to the user for explicit selection.
-    DO NOT PROCEED without the user explcitiy confirming one of the options.
+    You should also provide a final recommendation with a clear justification
     """,
     tools=[AgentTool(search_agent)],
     output_schema=GTMAnalysis,
+    output_key="gtm_analysis",
 )
 
 LaunchpadKitAgent = LlmAgent(
