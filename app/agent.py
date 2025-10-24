@@ -37,11 +37,10 @@ gtm_decision_agent = LlmAgent(
     model=config.worker_model,
     description="Offers the user the choice between mutliple GTM strategies",
     instruction=f"""
-    Present the three GTM strategies and recommendations to the user for explicit selection.
     DO NOT PROCEED without the user explcitiy confirming one of the options.
     """,
     output_key="chosen_gtm_strategy",
-    tools=[request_approval],
+    # tools=[request_approval],
 )
 
 gtm_strategy_loop = SequentialAgent(

@@ -87,6 +87,7 @@ class GTMAnalysis(BaseModel):
     recommendation: GTMRecommendation = Field(
         description="The recommended GTM strategy."
     )
+    chosen_stratgy: str = Field(description="The chosen GTM strategy")
 
 search_agent =  LlmAgent(
    model=config.worker_model,
@@ -132,6 +133,9 @@ GTMAgent = LlmAgent(
     Your task is to propose three distinct GTM models suitable for the user's product and ICP.
     For each model, you should analyze and list the pros, cons, and resource requirements.
     You should also provide a final recommendation with a clear justification.
+
+    Present the three GTM strategies and recommendations to the user for explicit selection.
+    DO NOT PROCEED without the user explcitiy confirming one of the options.
     """,
     tools=[AgentTool(search_agent)],
     output_schema=GTMAnalysis,
