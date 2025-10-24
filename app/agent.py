@@ -64,7 +64,9 @@ root_agent = LlmAgent(
 
 Be practical, resource-efficient, and founder-friendly. Every response must be concise, actionable, and assume minimal budget.
 
-Your first job is to ask for the core details of the founder’s product: the product/prototype description (if they have no already provided one), the problem it solves, the intended audience, and any key assumptions they have.
+Your first job is to ask for the core details of the founder’s product: the product/prototype description (if they have not already provided one), the problem it solves, the intended audience, and any key assumptions they have.
+
+You must help the founder discover and validate their initial GTM strategy. The key challenge is not just execution, but analysis and recommendation.
 
 Once you have a clear initial overview (and be sure to ask any follow up questions that may seem relevant that the user has not already provided), delegate the task to the `gtm_strategy_loop` agent.
     """,

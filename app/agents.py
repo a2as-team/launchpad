@@ -145,7 +145,7 @@ LaunchpadKitAgent = LlmAgent(
     You are a marketing and content creation expert.
     Your task is to generate the Founder's Launchpad Kit based on the user's chosen GTM strategy.
     The kit should be designed for market validation and attracting the first 100 users.
-    It should include a website design/landing page, marketing materials, email blasts, and fliers.
+    It should include a website design/landing page, marketing materials, email blasts, and anything else deemed relevant to the user's product and strategy.
     To generate the assets, you must delegate the task to the `genmedia_agent`.
     """,
     # sub_agents=[genmedia_agent],
