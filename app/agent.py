@@ -51,6 +51,7 @@ gtm_strategy_loop = SequentialAgent(
         ICPAgent,
         GTMAgent,
         gtm_decision_agent,
+        LaunchpadKitAgent
     ],
 )
 
@@ -68,5 +69,4 @@ Your first job is to ask for the core details of the founder’s product: the pr
 Once you have a clear initial overview (and be sure to ask any follow up questions that may seem relevant that the user has not already provided), delegate the task to the `gtm_strategy_loop` agent.
     """,
     sub_agents=[gtm_strategy_loop],
-    tools=[AgentTool(gtm_strategy_loop)],
 )

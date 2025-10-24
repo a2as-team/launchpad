@@ -88,6 +88,13 @@ class GTMAnalysis(BaseModel):
         description="The recommended GTM strategy."
     )
 
+search_agent =  LlmAgent(
+   model=config.worker_model,
+   name="search_agent",
+   description="A specialized agent for searching.",
+   instruction="Your sole purpose is to search the web.",
+   tools=[google_search]
+ )
 
 ProductAnalysisAgent = LlmAgent(
     model=config.worker_model,
@@ -98,8 +105,7 @@ ProductAnalysisAgent = LlmAgent(
     You will be given a description of the product and its target audience.
     Your output should be a detailed analysis of the market, the product's positioning, its value proposition, and the competitive landscape.
     """,
-
-    tools=[google_search],
+    tools=[AgentTool(search_agent)],
     output_schema=ProductAnalysis,
 )
 
@@ -113,7 +119,7 @@ ICPAgent = LlmAgent(
     You will be given a product analysis.
     Your output should be a detailed ICP, including demographics, pain points, goals, and watering holes.
     """,
-    tools=[google_search],
+    tools=[AgentTool(search_agent)],
     output_schema=ICP,
 )
 
@@ -127,7 +133,7 @@ GTMAgent = LlmAgent(
     For each model, you should analyze and list the pros, cons, and resource requirements.
     You should also provide a final recommendation with a clear justification.
     """,
-    tools=[google_search],
+    tools=[AgentTool(search_agent)],
     output_schema=GTMAnalysis,
 )
 
@@ -142,6 +148,6 @@ LaunchpadKitAgent = LlmAgent(
     It should include a website design/landing page, marketing materials, email blasts, and fliers.
     To generate the assets, you must delegate the task to the `genmedia_agent`.
     """,
-    sub_agents=[genmedia_agent],
+    # sub_agents=[genmedia_agent],
     tools=[AgentTool(genmedia_agent)],
 )
