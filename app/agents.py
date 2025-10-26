@@ -17,6 +17,7 @@ from google.adk.tools import google_search
 from pydantic import BaseModel, Field
 from genmedia.agent import root_agent as genmedia_agent
 from google.adk.tools.agent_tool import AgentTool
+from .tools import create_launchpad_kit_zip
 
 
 from .config import config
@@ -103,6 +104,7 @@ ProductAnalysisAgent = LlmAgent(
     instruction="""
     You are an expert market research analyst. Your task is to conduct a thorough analysis of the user's product and its market.
     You will be given a description of the product and its target audience.
+    If you don't feel like you have enough knowledge of the product idea or its market, use the search_agent tool. Otherwise, DO NOT USE IT.
     Your output should be a detailed analysis of the market, the product's positioning, its value proposition, and the competitive landscape.
     """,
     tools=[AgentTool(search_agent)],
@@ -145,13 +147,14 @@ LaunchpadKitAgent = LlmAgent(
     model=config.worker_model,
     name="launchpad_kit_agent",
     description="Generates the Founder's Launchpad Kit.",
-    instruction=f"""
+    instruction="""
     You are a marketing and content creation expert.
     Your task is to generate the Founder's Launchpad Kit based on the user's chosen GTM strategy.
     The kit should be designed for market validation and attracting the first 100 users.
     It should include a website design/landing page, marketing materials, email blasts, and anything else deemed relevant to the user's product and strategy.
     To generate the assets, you must delegate the task to the `genmedia_agent`.
+    After all the assets have been generated, you must call the `create_launchpad_kit_zip` tool to compile all the assets into a single zip file.
+    You will need to pass the product analysis, ICP, and GTM analysis from the session state to the tool.
     """,
-    # sub_agents=[genmedia_agent],
-    tools=[AgentTool(genmedia_agent)],
+    tools=[AgentTool(genmedia_agent), create_launchpad_kit_zip],
 )
