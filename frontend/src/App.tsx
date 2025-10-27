@@ -1,78 +1,80 @@
-import { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { v4 as uuidv4 } from 'uuid';
+import { Step1_Input } from './components/Step1_Input';
+import { Step1_Followup } from './components/Step1_Followup';
+import { Step2_Analysis } from './components/Step2_Analysis';
+import { Step3_Selection } from './components/Step3_Selection';
+import { Step4_Generation } from './components/Step4_Generation';
+import { StepIndicator } from './components/StepIndicator';
+import { LaunchpadIcon } from './components/icons';
 import './App.css';
 
-function App() {
-  const [idea, setIdea] = useState('');
-  const [followUpQuestions, setFollowUpQuestions] = useState([]);
-  const [gtmStrategies, setGtmStrategies] = useState([]);
-  const [selectedGtmStrategy, setSelectedGtmStrategy] = useState(null);
-  const [generatingAssets, setGeneratingAssets] = useState(false);
-  const [downloadLink, setDownloadLink] = useState('');
-  const [answers, setAnswers] = useState({});
-  const [error, setError] = useState('');
+// Type definitions
+export interface GTMStrategy {
+  name: string;
+  pros: string[];
+  cons: string[];
+  resource_requirements: string;
+  viability_score: number;
+}
+
+export interface GeneratedAsset {
+  name: string;
+  type: 'image' | 'text';
+  content: string;
+}
+
+const App: React.FC = () => {
+  const [step, setStep] = useState(1);
+  const [followUpQuestion, setFollowUpQuestion] = useState<string | null>(null);
+  const [gtmStrategies, setGtmStrategies] = useState<GTMStrategy[]>([]);
+  const [recommendedModel, setRecommendedModel] = useState<GTMStrategy | null>(null);
+  const [chosenGtmModel, setChosenGtmModel] = useState<GTMStrategy | null>(null);
+  const [generatedAssets, setGeneratedAssets] = useState<GeneratedAsset[]>([]);
+  
+  const [isLoading, setIsLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [generationProgress, setGenerationProgress] = useState<Record<string, string>>({});
+  
   const [sessionId, setSessionId] = useState<string | null>(null);
   const [isHealthy, setIsHealthy] = useState(false);
 
   const appName = 'app';
-  const userId = 'u_999'; // In a real app, this would be dynamic
+  const userId = 'user-123';
 
   useEffect(() => {
     const checkHealth = async () => {
       try {
         const response = await fetch('/api/docs');
-        if (response.ok) {
-          setIsHealthy(true);
-        } else {
-          setError('Backend is not healthy.');
-        }
+        if (response.ok) setIsHealthy(true);
+        else setError('Backend is not healthy.');
       } catch (err) {
         setError('Failed to connect to the backend.');
-        console.error(err);
       }
     };
     checkHealth();
   }, []);
 
-  const createSession = async (): Promise<{userId: string, sessionId: string, appName: string}> => {
+  const createSession = async (): Promise<string> => {
     const generatedSessionId = uuidv4();
-    const response = await fetch(`/api/apps/app/users/u_999/sessions/${generatedSessionId}`, {
+    const response = await fetch(`/api/apps/${appName}/users/${userId}/sessions/${generatedSessionId}`, {
       method: "POST",
-      headers: {
-        "Content-Type": "application/json"
-      }
+      headers: { "Content-Type": "application/json" }
     });
-    
     if (!response.ok) {
       throw new Error(`Failed to create session: ${response.status} ${response.statusText}`);
     }
-    
     const data = await response.json();
-    return {
-      userId: data.userId,
-      sessionId: data.id,
-      appName: data.appName
-    };
+    return data.id;
   };
 
-  const sendMessage = async (message: string) => {
+  const sendMessage = useCallback(async (message: string) => {
     try {
-      // Create a session if one doesn't exist
-      let currentUserId = userId;
       let currentSessionId = sessionId;
-      let currentAppName = appName;
-
-      if (!currentSessionId || !currentUserId || !currentAppName) {
-        console.log('Creating new session...');
-        const sessionData = await createSession();
-        currentUserId = sessionData.userId;
-        currentSessionId = sessionData.sessionId;
-        currentAppName = sessionData.appName;
-        
-        // setUserId(currentUserId);
-        setSessionId(currentSessionId);
-        // setAppName(currentAppName);
-        console.log('Session created successfully:', { currentUserId, currentSessionId, currentAppName });
+      if (!currentSessionId) {
+        const newSessionId = await createSession();
+        setSessionId(newSessionId);
+        currentSessionId = newSessionId;
       }
 
       const response = await fetch('/api/run', {
@@ -85,176 +87,173 @@ function App() {
           appName,
           userId,
           sessionId: currentSessionId,
-          newMessage: {
-            parts: [{ text: message }],
-            role: 'user',
-          },
+          newMessage: { parts: [{ text: message }], role: 'user' },
         }),
       });
 
       if (!response.ok) {
         throw new Error(`HTTP error! status: ${response.status}`);
       }
-
-      const data = await response.json();
-      console.log('data', data);
-      return data;
+      return response.json();
     } catch (err) {
       setError('An error occurred while communicating with the agent.');
       console.error(err);
       return null;
     }
-  };
+  }, [appName, userId, sessionId]);
 
-  const processAgentResponse = (data) => {
+  const processAgentResponse = (data: any) => {
     if (!data || !Array.isArray(data)) return;
 
-    // Find the message from the gtm_agent
-    const gtmMessage = data.find(msg => msg.author === 'gtm_agent' && msg.actions?.stateDelta?.gtm_analysis?.strategies);
-
+    const gtmMessage = data.find((msg: any) => msg.author === 'gtm_agent' && msg.actions?.stateDelta?.gtm_analysis?.strategies);
     if (gtmMessage) {
-      setGtmStrategies(gtmMessage.actions.stateDelta.gtm_analysis.strategies);
-      setFollowUpQuestions([]); // Clear any previous questions
-      return; // Stop processing once we've found the strategies
-    }
-
-    // If no GTM strategies, look for the last text part from the model as a follow-up question
-    const lastMessage = data[data.length - 1];
-    if (lastMessage?.content?.parts[0]?.text) {
-       const outputText = lastMessage.content.parts[0].text;
-       // Check for final output link
-       if (outputText.startsWith('Launchpad Kit saved to')) {
-         setDownloadLink(outputText.split(' ').pop());
-         setFollowUpQuestions([]);
-       } else {
-         // Otherwise, treat it as a follow-up question
-         setFollowUpQuestions([outputText]);
-       }
+      const strategies = gtmMessage.actions.stateDelta.gtm_analysis.strategies;
+      setGtmStrategies(strategies);
+      setRecommendedModel(strategies.reduce((prev: GTMStrategy, current: GTMStrategy) => (prev.viability_score > current.viability_score) ? prev : current));
+      setFollowUpQuestion(null); // Clear question
+      setStep(2);
+    } else {
+      const lastMessage = data[data.length - 1];
+      if (lastMessage?.content?.parts[0]?.text) {
+        const outputText = lastMessage.content.parts[0].text;
+        if (outputText.startsWith('Launchpad Kit saved to')) {
+          const path = outputText.split(' ').pop();
+          setGeneratedAssets([{ name: 'launchpad_kit.zip', type: 'text', content: path }]);
+        } else {
+          // Assume any other text response is a follow-up question
+          setFollowUpQuestion(outputText);
+        }
+      }
     }
   };
 
-  const handleIdeaSubmit = async () => {
-    const data = await sendMessage(idea);
+  const handleStartAnalysis = useCallback(async (input: { idea: string }) => {
+    setIsLoading(true);
+    setError(null);
+    const data = await sendMessage(input.idea);
     processAgentResponse(data);
-  };
+    setIsLoading(false);
+  }, [sendMessage]);
 
-  const handleAnswerChange = (question, answer) => {
-    // Since we now only handle one question at a time, the answer is simple
-    setAnswers({ [question]: answer });
-  };
-
-  const handleFollowUpSubmit = async () => {
-    // Get the single question and its answer
-    const question = followUpQuestions[0];
-    const answer = answers[question] || '';
+  const handleFollowUpSubmit = useCallback(async (answer: string) => {
+    setIsLoading(true);
+    setError(null);
     const data = await sendMessage(answer);
     processAgentResponse(data);
+    setIsLoading(false);
+  }, [sendMessage]);
+
+  const handleSelectGtmModel = (model: GTMStrategy) => {
+    setChosenGtmModel(model);
+    setStep(4);
+    handleGenerateAssets(model);
+  };
+  
+  const handleGoToSelection = () => {
+    setStep(3);
   };
 
-  const handleGtmStrategySelect = async (strategy) => {
-    setSelectedGtmStrategy(strategy);
-    setGeneratingAssets(true);
-    const data = await sendMessage(`My chosen GTM strategy is ${strategy.name}`);
-    processAgentResponse(data);
-    setGeneratingAssets(false);
+  const handleGenerateAssets = useCallback(async (model: GTMStrategy) => {
+      setIsLoading(true);
+      setError(null);
+      setGeneratedAssets([]);
+      setGenerationProgress({});
+      try {
+        setGenerationProgress({ 'Landing Page Mockup': 'generating' });
+        await new Promise(res => setTimeout(res, 1500));
+        setGenerationProgress(prev => ({ ...prev, 'Landing Page Mockup': 'completed', 'Social Media Post': 'generating' }));
+        await new Promise(res => setTimeout(res, 1500));
+        setGenerationProgress(prev => ({ ...prev, 'Social Media Post': 'completed', 'Email Blast Copy': 'generating' }));
+        
+        const data = await sendMessage(`My chosen GTM strategy is ${model.name}`);
+        processAgentResponse(data);
+
+        setGenerationProgress(prev => ({ ...prev, 'Email Blast Copy': 'completed' }));
+      } catch (e) {
+        console.error(e);
+        setError(e instanceof Error ? e.message : 'An unknown error occurred during asset generation.');
+      } finally {
+        setIsLoading(false);
+      }
+    }, [sendMessage]);
+
+  const handleDownloadKit = useCallback(async () => {
+    if (generatedAssets.length > 0 && generatedAssets[0].name === 'launchpad_kit.zip') {
+      window.open(generatedAssets[0].content, '_blank');
+    }
+  }, [generatedAssets]);
+
+  const handleRestart = () => {
+    setStep(1);
+    setFollowUpQuestion(null);
+    setGtmStrategies([]);
+    setRecommendedModel(null);
+    setChosenGtmModel(null);
+    setGeneratedAssets([]);
+    setIsLoading(false);
+    setError(null);
+    setGenerationProgress({});
+    setSessionId(null);
+  };
+
+  const renderStep = () => {
+    switch (step) {
+      case 1:
+        if (followUpQuestion) {
+          return <Step1_Followup question={followUpQuestion} onSubmit={handleFollowUpSubmit} isLoading={isLoading} />;
+        }
+        return <Step1_Input onNext={handleStartAnalysis} isLoading={isLoading} />;
+      case 2:
+        return recommendedModel && <Step2_Analysis recommendedModel={recommendedModel} onSelect={handleSelectGtmModel} onChooseDifferent={handleGoToSelection} />;
+      case 3:
+        return <Step3_Selection models={gtmStrategies} onSelect={handleSelectGtmModel} />;
+      case 4:
+        return chosenGtmModel && (
+          <Step4_Generation
+            modelName={chosenGtmModel.name}
+            progress={generationProgress}
+            assets={generatedAssets}
+            onDownload={handleDownloadKit}
+            onRestart={handleRestart}
+            isLoading={isLoading}
+          />
+        );
+      default:
+        return <div>Invalid step</div>;
+    }
   };
 
   if (!isHealthy) {
     return (
-      <div className="App">
-        <header className="App-header">
-          <h1>Launchpad Kit Generator</h1>
-        </header>
-        <main>
-          <p className="error">Connecting to the backend... {error}</p>
-        </main>
+      <div className="bg-gray-900 text-white min-h-screen flex items-center justify-center">
+        <p className="text-lg">{error || 'Connecting to the backend...'}</p>
       </div>
     );
   }
 
   return (
-    <div className="App">
-      <header className="App-header">
-        <h1>Launchpad Kit Generator</h1>
-      </header>
-      <main>
-        {error && <p className="error">{error}</p>}
-
-        {!followUpQuestions.length && !gtmStrategies.length && !generatingAssets && !downloadLink && (
-          <div className="idea-submission">
-            <h2>Tell us about your idea</h2>
-            <textarea
-              value={idea}
-              onChange={(e) => setIdea(e.target.value)}
-              placeholder="Describe your product or service..."
-            />
-            <button onClick={handleIdeaSubmit}>Submit</button>
+    <div className="bg-gray-900 text-white min-h-screen font-sans flex flex-col items-center p-4 sm:p-6 md:p-8">
+      <div className="w-full max-w-4xl mx-auto">
+        <header className="text-center mb-8">
+          <div className="flex items-center justify-center gap-4 mb-2">
+            <LaunchpadIcon />
+            <h1 className="text-4xl sm:text-5xl font-bold bg-clip-text text-transparent bg-gradient-to-r from-purple-400 to-indigo-500">
+              Launchpad
+            </h1>
           </div>
-        )}
-
-        {followUpQuestions.length > 0 && !gtmStrategies.length && (
-          <div className="follow-up-questions">
-            <h2>The agent has a follow-up question:</h2>
-            {followUpQuestions.map((question, index) => (
-              <div key={index} className="question">
-                <label>{question}</label>
-                <textarea
-                  onChange={(e) => handleAnswerChange(question, e.target.value)}
-                  placeholder="Your answer..."
-                />
-              </div>
-            ))}
-            <button onClick={handleFollowUpSubmit}>Submit Answer</button>
+          <p className="text-gray-400 text-lg">Your AI Go-To-Market Strategist</p>
+        </header>
+        
+        <main className="bg-gray-800/50 rounded-2xl shadow-2xl shadow-purple-500/10 p-6 sm:p-8 md:p-10 border border-gray-700">
+          <StepIndicator currentStep={step} />
+          {error && <div className="bg-red-500/20 border border-red-500 text-red-300 p-3 rounded-lg my-4 text-center">{error}</div>}
+          <div className="mt-8">
+            {renderStep()}
           </div>
-        )}
-
-        {gtmStrategies.length > 0 && !selectedGtmStrategy && (
-          <div className="gtm-strategy-selection">
-            <h2>Select your Go-To-Market Strategy</h2>
-            <div className="strategies">
-              {gtmStrategies.map((strategy, index) => (
-                <div key={index} className="strategy-card" onClick={() => handleGtmStrategySelect(strategy)}>
-                  <h3>{strategy.name}</h3>
-                  <p>Viability Score: {strategy.viability_score}/10</p>
-                  <div className="details">
-                    <div>
-                      <h4>Pros:</h4>
-                      <ul>
-                        {strategy.pros.map((pro, i) => <li key={i}>{pro}</li>)}
-                      </ul>
-                    </div>
-                    <div>
-                      <h4>Cons:</h4>
-                      <ul>
-                        {strategy.cons.map((con, i) => <li key={i}>{con}</li>)}
-                      </ul>
-                    </div>
-                  </div>
-                  <p><strong>Resources:</strong> {strategy.resource_requirements}</p>
-                </div>
-              ))}
-            </div>
-          </div>
-        )}
-
-        {generatingAssets && (
-          <div className="generating-assets">
-            <h2>Generating your Launchpad Kit...</h2>
-            <p>This may take a few moments.</p>
-          </div>
-        )}
-
-        {downloadLink && (
-          <div className="download-section">
-            <h2>Your Launchpad Kit is ready!</h2>
-            <a href={downloadLink} download>
-              <button>Download Now</button>
-            </a>
-          </div>
-        )}
-      </main>
+        </main>
+      </div>
     </div>
   );
-}
+};
 
 export default App;
