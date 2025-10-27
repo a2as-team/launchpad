@@ -2,6 +2,7 @@ import logging
 import asyncio
 import sys
 import json
+import base64
 from typing import AsyncGenerator, Union
 from typing_extensions import override
 
@@ -15,6 +16,10 @@ from google.adk.tools.mcp_tool.mcp_session_manager import StreamableHTTPServerPa
 from google.adk.tools.mcp_tool.mcp_toolset import McpToolset
 from google.genai import types
 from pydantic import BaseModel, Field
+from google.adk.plugins.save_files_as_artifacts_plugin import SaveFilesAsArtifactsPlugin
+from google.adk.tools import load_artifacts
+from google.adk.apps import App
+from app.media_tools import generate_image
 
 # --- Constants ---
 APP_NAME = "launchpad_app"
@@ -79,15 +84,40 @@ EmailAgent = LlmAgent(
     output_key="email_sequence",
 )
 
+# # Connect to the local MCP servers
+# nano_banana_tools = McpToolset(
+#     connection_params=StreamableHTTPServerParams(url='http://localhost:3001/mcp'),
+# )
+
+# Define the agent that will use the MCP server tools
+media_agent = LlmAgent(
+    model="gemini-2.5-flash",
+    name="image_and_video_generation_agent",
+    instruction="""
+        You are an agent that generates images. You have the following tools:
+        - generate_image to generate images 
+        Choose the best tool for the user's request.
+    """,
+  
+    tools=[generate_image, load_artifacts]
+)
+
 SocialPostAgent = LlmAgent(
     name="SocialPostAgent",
     model=GEMINI_FLASH,
     description="Use this tool to write a social media post, including generating an image.",
     instruction='''You are a social media marketing expert.
+    Your goal is to create a complete social media post with text and an image, with user confirmation for the image prompt.
+
     1. First, write engaging text for a post based on the 'product_idea' and 'icp_analysis'.
-    2. Then, create a relevant image for the post.
+    2. Second, based on the text you just wrote, create a short, descriptive prompt for an image that would visually represent the post.
+    3. **IMPORTANT**: You MUST now show the user the 'image_prompt' you created and ask for their confirmation before proceeding. For example, say "Here is the prompt for the image: [prompt]. Are you happy with this?".
+    4. If the user confirms, call the 'image_and_video_generation_agent' tool with the image prompt.
+    5. If the user is not happy, ask them for a new prompt and use that to call the tool.
+    6. Your final output should be the post text and the path to the image returned by the tool.
     If the required information is missing, respond that you need it first.''',
     output_key="social_post",
+    tools=[AgentTool(media_agent)]
 )
 
 ValidationPlanAgent = LlmAgent(
@@ -141,39 +171,3 @@ root_agent = LlmAgent(
         AgentTool(ValidationPlanAgent),
     ]
 )
-
-
-# --- Runner ---
-
-# async def main():
-#     """Sets up the session and runs the agent for a single conversational turn."""
-#     user_input = " ".join(sys.argv[1:]) if len(sys.argv) > 1 else "Hello"
-
-#     session_service = InMemorySessionService()
-#     # This will create a new session on the first run, and load the existing one on subsequent runs.
-#     try:
-#         session = await session_service.get_session(app_name=APP_NAME, user_id=USER_ID, session_id=SESSION_ID)
-#     except FileNotFoundError:
-#         session = await session_service.create_session(app_name=APP_NAME, user_id=USER_ID, session_id=SESSION_ID, state={})
-
-#     runner = Runner(
-#         agent=root_agent,
-#         app_name=APP_NAME,
-#         session_service=session_service,
-#     )
-
-#     logger.info(f"--- Input for Turn: '{user_input}' ---")
-#     user_message = types.Content(role="user", parts=[types.Part(text=user_input)])
-
-#     final_response = ""
-#     async for event in runner.run_async(
-#         user_id=USER_ID, session_id=SESSION_ID, new_message=user_message
-#     ):
-#         if event.is_final_response() and event.content and event.content.parts:
-#             final_response = event.content.parts[0].text
-    
-#     logger.info(f"Agent Response: {final_response}")
-
-
-# if __name__ == "__main__":
-#     asyncio.run(main())
