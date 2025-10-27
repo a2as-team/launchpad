@@ -31,6 +31,7 @@ const App: React.FC = () => {
   const [recommendedModel, setRecommendedModel] = useState<GTMStrategy | null>(null);
   const [chosenGtmModel, setChosenGtmModel] = useState<GTMStrategy | null>(null);
   const [generatedAssets, setGeneratedAssets] = useState<GeneratedAsset[]>([]);
+  const [downloadLink, setDownloadLink] = useState<string | null>(null);
   
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -102,38 +103,51 @@ const App: React.FC = () => {
     }
   }, [appName, userId, sessionId]);
 
-  const processAgentResponse = (data: any) => {
+  const processAgentResponse = useCallback((data: any) => {
     if (!data || !Array.isArray(data)) return;
 
-    // First, specifically look for the GTM analysis from the correct agent
+    // First, check for GTM strategies, as this is a primary workflow step
     const gtmMessage = data.find((msg: any) => msg.author === 'gtm_agent' && msg.actions?.stateDelta?.gtm_analysis?.strategies);
     if (gtmMessage) {
       const strategies = gtmMessage.actions.stateDelta.gtm_analysis.strategies;
       setGtmStrategies(strategies);
       setRecommendedModel(strategies.reduce((prev: GTMStrategy, current: GTMStrategy) => (prev.viability_score > current.viability_score) ? prev : current));
-      setFollowUpQuestion(null); // Analysis is done, clear any lingering questions
-      setStep(2); // Move to the analysis/selection step
-      return; // Exit after handling
+      setFollowUpQuestion(null);
+      setStep(2);
+      return;
     }
 
-    // If no GTM analysis, check for a text response from the main agent to use as a follow-up question
+    // If no GTM strategies, search the entire response for the final download link from the tool
+    let downloadPath: string | null = null;
+    for (const msg of data) {
+      if (msg.author === 'launchpad_kit_agent' && msg.content?.parts) {
+        for (const part of msg.content.parts) {
+          if (part.functionResponse?.name === 'create_launchpad_kit_zip') {
+            const resultText = part.functionResponse.response?.result;
+            if (typeof resultText === 'string' && resultText.startsWith('Launchpad Kit saved to')) {
+              downloadPath = resultText.split(' ').pop() || null;
+              break;
+            }
+          }
+        }
+      }
+      if (downloadPath) break;
+    }
+
+    if (downloadPath) {
+      setDownloadLink(`/${downloadPath}`);
+      setGeneratedAssets([{ name: 'launchpad_kit.zip', type: 'text', content: downloadPath }]);
+      setFollowUpQuestion(null);
+      return;
+    }
+
+    // If nothing else, check for a follow-up question from the main agent
     const lastMessage = data[data.length - 1];
     if (lastMessage?.author === 'launchpad_agent' && lastMessage?.content?.parts[0]?.text) {
-      const outputText = lastMessage.content.parts[0].text;
-      
-      // Ensure it's not the final download link before setting it as a question
-      if (outputText.startsWith('Launchpad Kit saved to')) {
-        const path = outputText.split(' ').pop();
-        setDownloadLink(`/${path}`);
-        setGeneratedAssets([{ name: 'launchpad_kit.zip', type: 'text', content: path }]);
-        setFollowUpQuestion(null);
-      } else {
-        // This is a legitimate follow-up question
-        setFollowUpQuestion(outputText);
-        setStep(1); // Stay on step 1 to display the question
-      }
+      setFollowUpQuestion(lastMessage.content.parts[0].text);
+      setStep(1);
     }
-  };
+  }, [setGtmStrategies, setRecommendedModel, setFollowUpQuestion, setStep, setDownloadLink, setGeneratedAssets]);
 
   const handleStartAnalysis = useCallback(async (input: { idea: string }) => {
     setIsLoading(true);
@@ -141,7 +155,7 @@ const App: React.FC = () => {
     const data = await sendMessage(input.idea);
     processAgentResponse(data);
     setIsLoading(false);
-  }, [sendMessage]);
+  }, [sendMessage, processAgentResponse]);
 
   const handleFollowUpSubmit = useCallback(async (answer: string) => {
     setIsLoading(true);
@@ -149,7 +163,7 @@ const App: React.FC = () => {
     const data = await sendMessage(answer);
     processAgentResponse(data);
     setIsLoading(false);
-  }, [sendMessage]);
+  }, [sendMessage, processAgentResponse]);
 
   const handleSelectGtmModel = (model: GTMStrategy) => {
     setChosenGtmModel(model);
@@ -190,13 +204,13 @@ const App: React.FC = () => {
       } finally {
         setIsLoading(false);
       }
-    }, [sendMessage]);
+    }, [sendMessage, processAgentResponse]);
 
-  const handleDownloadKit = useCallback(async () => {
-    if (generatedAssets.length > 0 && generatedAssets[0].name === 'launchpad_kit.zip') {
-      window.open(generatedAssets[0].content, '_blank');
+  const handleDownloadKit = useCallback(() => {
+    if (downloadLink) {
+      window.open(downloadLink, '_blank');
     }
-  }, [generatedAssets]);
+  }, [downloadLink]);
 
   const handleRestart = () => {
     setStep(1);
@@ -205,6 +219,7 @@ const App: React.FC = () => {
     setRecommendedModel(null);
     setChosenGtmModel(null);
     setGeneratedAssets([]);
+    setDownloadLink(null);
     setIsLoading(false);
     setError(null);
     setGenerationProgress({});
@@ -228,6 +243,7 @@ const App: React.FC = () => {
             modelName={chosenGtmModel.name}
             progress={generationProgress}
             assets={generatedAssets}
+            downloadLink={downloadLink}
             onDownload={handleDownloadKit}
             onRestart={handleRestart}
             isLoading={isLoading}

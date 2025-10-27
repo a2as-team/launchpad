@@ -6,6 +6,7 @@ interface Step4_GenerationProps {
   modelName: string;
   progress: Record<string, string>;
   assets: { name: string; type: 'image' | 'text'; content: string }[];
+  downloadLink: string | null;
   onDownload: () => void;
   onRestart: () => void;
   isLoading: boolean;
@@ -22,6 +23,7 @@ export const Step4_Generation: React.FC<Step4_GenerationProps> = ({
   modelName,
   progress,
   assets,
+  downloadLink,
   onDownload,
   onRestart,
   isLoading,
@@ -70,7 +72,7 @@ export const Step4_Generation: React.FC<Step4_GenerationProps> = ({
         </div>
       )}
 
-      {!isLoading && assets.length > 0 && (
+      {!isLoading && downloadLink && (
         <div className="mt-10">
           <h3 className="text-xl font-semibold mb-6">Your kit is ready!</h3>
           <div className="flex justify-center gap-4">
