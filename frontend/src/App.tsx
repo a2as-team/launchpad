@@ -34,7 +34,7 @@ function App() {
     checkHealth();
   }, []);
 
-    const createSession = async (): Promise<{userId: string, sessionId: string, appName: string}> => {
+  const createSession = async (): Promise<{userId: string, sessionId: string, appName: string}> => {
     const generatedSessionId = uuidv4();
     const response = await fetch(`/api/apps/app/users/u_999/sessions/${generatedSessionId}`, {
       method: "POST",
@@ -55,9 +55,9 @@ function App() {
     };
   };
 
-  const sendMessage = async (message) => {
-
+  const sendMessage = async (message: string) => {
     try {
+      // Create a session if one doesn't exist
       let currentUserId = userId;
       let currentSessionId = sessionId;
       let currentAppName = appName;
@@ -75,24 +75,20 @@ function App() {
         console.log('Session created successfully:', { currentUserId, currentSessionId, currentAppName });
       }
 
-
-      console.log('so session should be', sessionId)
-            console.log('so session should be', currentSessionId)
-
-
       const response = await fetch('/api/run', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
+          'X-Session-Id': currentSessionId,
         },
         body: JSON.stringify({
           appName,
           userId,
           sessionId: currentSessionId,
-                      newMessage: {
-              parts: [{ text: message }],
-              role: "user"
-            },
+          newMessage: {
+            parts: [{ text: message }],
+            role: 'user',
+          },
         }),
       });
 
@@ -100,12 +96,8 @@ function App() {
         throw new Error(`HTTP error! status: ${response.status}`);
       }
 
-      // if (!sessionId) {
-      //   const newSessionId = response.headers.get('X-Session-Id');
-      //   setSessionId(newSessionId);
-      // }
-
       const data = await response.json();
+      console.log('data', data);
       return data;
     } catch (err) {
       setError('An error occurred while communicating with the agent.');
@@ -114,38 +106,56 @@ function App() {
     }
   };
 
+  const processAgentResponse = (data) => {
+    if (!data || !Array.isArray(data)) return;
+
+    // Find the message from the gtm_agent
+    const gtmMessage = data.find(msg => msg.author === 'gtm_agent' && msg.actions?.stateDelta?.gtm_analysis?.strategies);
+
+    if (gtmMessage) {
+      setGtmStrategies(gtmMessage.actions.stateDelta.gtm_analysis.strategies);
+      setFollowUpQuestions([]); // Clear any previous questions
+      return; // Stop processing once we've found the strategies
+    }
+
+    // If no GTM strategies, look for the last text part from the model as a follow-up question
+    const lastMessage = data[data.length - 1];
+    if (lastMessage?.content?.parts[0]?.text) {
+       const outputText = lastMessage.content.parts[0].text;
+       // Check for final output link
+       if (outputText.startsWith('Launchpad Kit saved to')) {
+         setDownloadLink(outputText.split(' ').pop());
+         setFollowUpQuestions([]);
+       } else {
+         // Otherwise, treat it as a follow-up question
+         setFollowUpQuestions([outputText]);
+       }
+    }
+  };
+
   const handleIdeaSubmit = async () => {
     const data = await sendMessage(idea);
-    if (data) {
-      if (data.output?.intermediate_steps[0]?.tool_output?.questions) {
-        setFollowUpQuestions(data.output.intermediate_steps[0].tool_output.questions);
-      } else if (data.output?.gtm_analysis?.strategies) {
-        setGtmStrategies(data.output.gtm_analysis.strategies);
-      } else if (typeof data.output === 'string' && data.output.includes('Please select one of the GTM strategies')) {
-        // This case handles when the agent returns the strategies and asks for selection in one turn.
-        setGtmStrategies(data.output?.gtm_analysis?.strategies || []);
-      }
-    }
+    processAgentResponse(data);
   };
 
   const handleAnswerChange = (question, answer) => {
-    setAnswers({ ...answers, [question]: answer });
+    // Since we now only handle one question at a time, the answer is simple
+    setAnswers({ [question]: answer });
   };
 
   const handleFollowUpSubmit = async () => {
-    const data = await sendMessage(JSON.stringify(answers));
-    if (data && data.output?.gtm_analysis?.strategies) {
-      setGtmStrategies(data.output.gtm_analysis.strategies);
-    }
+    // Get the single question and its answer
+    const question = followUpQuestions[0];
+    const answer = answers[question] || '';
+    const data = await sendMessage(answer);
+    processAgentResponse(data);
   };
 
   const handleGtmStrategySelect = async (strategy) => {
     setSelectedGtmStrategy(strategy);
     setGeneratingAssets(true);
     const data = await sendMessage(`My chosen GTM strategy is ${strategy.name}`);
-    if (data) {
-      setDownloadLink(data.output);
-    }
+    processAgentResponse(data);
     setGeneratingAssets(false);
   };
 
@@ -184,17 +194,17 @@ function App() {
 
         {followUpQuestions.length > 0 && !gtmStrategies.length && (
           <div className="follow-up-questions">
-            <h2>The agent has some follow-up questions:</h2>
+            <h2>The agent has a follow-up question:</h2>
             {followUpQuestions.map((question, index) => (
               <div key={index} className="question">
                 <label>{question}</label>
-                <input
-                  type="text"
+                <textarea
                   onChange={(e) => handleAnswerChange(question, e.target.value)}
+                  placeholder="Your answer..."
                 />
               </div>
             ))}
-            <button onClick={handleFollowUpSubmit}>Submit Answers</button>
+            <button onClick={handleFollowUpSubmit}>Submit Answer</button>
           </div>
         )}
 
