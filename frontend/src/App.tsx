@@ -232,8 +232,9 @@ const App: React.FC = () => {
   }
 
   return (
-    <div className="bg-gray-900 text-white min-h-screen font-sans flex flex-col items-center p-4 sm:p-6 md:p-8">
-      <div className="w-full max-w-4xl mx-auto">
+    <div className='w-dvw'>
+      <div className="bg-gray-900 text-white min-h-screen font-sans flex flex-col items-center p-4 sm:p-6 md:p-8">
+      <div className="mx-auto">
         <header className="text-center mb-8">
           <div className="flex items-center justify-center gap-4 mb-2">
             <LaunchpadIcon />
@@ -253,6 +254,8 @@ const App: React.FC = () => {
         </main>
       </div>
     </div>
+    </div>
+    
   );
 };
 
