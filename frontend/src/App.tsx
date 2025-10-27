@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
+import { v4 as uuidv4 } from 'uuid';
 import './App.css';
 
 function App() {
@@ -10,31 +11,120 @@ function App() {
   const [downloadLink, setDownloadLink] = useState('');
   const [answers, setAnswers] = useState({});
   const [error, setError] = useState('');
+  const [sessionId, setSessionId] = useState<string | null>(null);
+  const [isHealthy, setIsHealthy] = useState(false);
 
-  const handleIdeaSubmit = async () => {
-    try {
-      const response = await fetch('/api/invoke', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ input: idea, enable_async: true }),
-      });
-      const data = await response.json();
-      if (data.output.intermediate_steps[0].tool_output.questions) {
-        setFollowUpQuestions(data.output.intermediate_steps[0].tool_output.questions);
-      } else {
-        // Handle case where there are no follow-up questions
-        // For now, we'll assume the next step is GTM strategies
-        const gtmResponse = await fetch('/api/invoke', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ input: '', }),
-        });
-        const gtmData = await gtmResponse.json();
-        setGtmStrategies(gtmData.output.gtm_analysis.strategies);
+  const appName = 'app';
+  const userId = 'u_999'; // In a real app, this would be dynamic
+
+  useEffect(() => {
+    const checkHealth = async () => {
+      try {
+        const response = await fetch('/api/docs');
+        if (response.ok) {
+          setIsHealthy(true);
+        } else {
+          setError('Backend is not healthy.');
+        }
+      } catch (err) {
+        setError('Failed to connect to the backend.');
+        console.error(err);
       }
+    };
+    checkHealth();
+  }, []);
+
+    const createSession = async (): Promise<{userId: string, sessionId: string, appName: string}> => {
+    const generatedSessionId = uuidv4();
+    const response = await fetch(`/api/apps/app/users/u_999/sessions/${generatedSessionId}`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json"
+      }
+    });
+    
+    if (!response.ok) {
+      throw new Error(`Failed to create session: ${response.status} ${response.statusText}`);
+    }
+    
+    const data = await response.json();
+    return {
+      userId: data.userId,
+      sessionId: data.id,
+      appName: data.appName
+    };
+  };
+
+  const sendMessage = async (message) => {
+
+    try {
+      let currentUserId = userId;
+      let currentSessionId = sessionId;
+      let currentAppName = appName;
+
+      if (!currentSessionId || !currentUserId || !currentAppName) {
+        console.log('Creating new session...');
+        const sessionData = await createSession();
+        currentUserId = sessionData.userId;
+        currentSessionId = sessionData.sessionId;
+        currentAppName = sessionData.appName;
+        
+        // setUserId(currentUserId);
+        setSessionId(currentSessionId);
+        // setAppName(currentAppName);
+        console.log('Session created successfully:', { currentUserId, currentSessionId, currentAppName });
+      }
+
+
+      console.log('so session should be', sessionId)
+            console.log('so session should be', currentSessionId)
+
+
+      const response = await fetch('/api/run', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          appName,
+          userId,
+          sessionId: currentSessionId,
+                      newMessage: {
+              parts: [{ text: message }],
+              role: "user"
+            },
+        }),
+      });
+
+      if (!response.ok) {
+        throw new Error(`HTTP error! status: ${response.status}`);
+      }
+
+      // if (!sessionId) {
+      //   const newSessionId = response.headers.get('X-Session-Id');
+      //   setSessionId(newSessionId);
+      // }
+
+      const data = await response.json();
+      return data;
     } catch (err) {
       setError('An error occurred while communicating with the agent.');
       console.error(err);
+      return null;
+    }
+  };
+
+  const handleIdeaSubmit = async () => {
+    const data = await sendMessage(idea);
+    if (data) {
+      if (data.output?.intermediate_steps[0]?.tool_output?.questions) {
+        setFollowUpQuestions(data.output.intermediate_steps[0].tool_output.questions);
+      } else if (data.output?.gtm_analysis?.strategies) {
+        setGtmStrategies(data.output.gtm_analysis.strategies);
+      } else if (typeof data.output === 'string' && data.output.includes('Please select one of the GTM strategies')) {
+        // This case handles when the agent returns the strategies and asks for selection in one turn.
+        setGtmStrategies(data.output?.gtm_analysis?.strategies || []);
+      }
     }
   };
 
@@ -43,38 +133,34 @@ function App() {
   };
 
   const handleFollowUpSubmit = async () => {
-    try {
-      const response = await fetch('/api/invoke', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ input: JSON.stringify(answers) }),
-      });
-      const data = await response.json();
+    const data = await sendMessage(JSON.stringify(answers));
+    if (data && data.output?.gtm_analysis?.strategies) {
       setGtmStrategies(data.output.gtm_analysis.strategies);
-    } catch (err) {
-      setError('An error occurred while communicating with the agent.');
-      console.error(err);
     }
   };
 
   const handleGtmStrategySelect = async (strategy) => {
     setSelectedGtmStrategy(strategy);
     setGeneratingAssets(true);
-    try {
-      const response = await fetch('/api/invoke', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ input: `My chosen GTM strategy is ${strategy.name}` }),
-      });
-      const data = await response.json();
+    const data = await sendMessage(`My chosen GTM strategy is ${strategy.name}`);
+    if (data) {
       setDownloadLink(data.output);
-    } catch (err) {
-      setError('An error occurred while generating the assets.');
-      console.error(err);
-    } finally {
-      setGeneratingAssets(false);
     }
+    setGeneratingAssets(false);
   };
+
+  if (!isHealthy) {
+    return (
+      <div className="App">
+        <header className="App-header">
+          <h1>Launchpad Kit Generator</h1>
+        </header>
+        <main>
+          <p className="error">Connecting to the backend... {error}</p>
+        </main>
+      </div>
+    );
+  }
 
   return (
     <div className="App">
@@ -109,7 +195,6 @@ function App() {
               </div>
             ))}
             <button onClick={handleFollowUpSubmit}>Submit Answers</button>
-
           </div>
         )}
 
