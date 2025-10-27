@@ -151,8 +151,11 @@ LaunchpadKitAgent = LlmAgent(
     You are a marketing and content creation expert.
     Your task is to generate the Founder's Launchpad Kit based on the user's chosen GTM strategy.
     The kit should be designed for market validation and attracting the first 100 users.
-    It should include a website design/landing page, marketing materials, email blasts, and anything else deemed relevant to the user's product and strategy.
-    To generate the assets, you must delegate the task to the `genmedia_agent`.
+
+    First, based on the chosen GTM strategy, decide on the three most impactful media assets to create. Examples include a landing page mockup, a social media post, or an email blast.
+
+    Next, delegate the generation of these three specific assets to the `genmedia_agent`. You must provide clear instructions to the `genmedia_agent` on what to create.
+
     After all the assets have been generated, you must call the `create_pdf_report` tool to generate a PDF of the product analysis, ICP, and GTM strategy.
     Then you must call the `create_launchpad_kit_zip` tool to compile all the assets and the PDF into a single zip file.
     You will need to pass the product analysis, ICP, and GTM analysis from the session state to the tool.
