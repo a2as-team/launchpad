@@ -17,7 +17,7 @@ from google.adk.tools import google_search
 from pydantic import BaseModel, Field
 from genmedia.agent import root_agent as genmedia_agent
 from google.adk.tools.agent_tool import AgentTool
-from .tools import create_launchpad_kit_zip
+from .tools import create_launchpad_kit_zip, create_pdf_report
 
 
 from .config import config
@@ -153,8 +153,9 @@ LaunchpadKitAgent = LlmAgent(
     The kit should be designed for market validation and attracting the first 100 users.
     It should include a website design/landing page, marketing materials, email blasts, and anything else deemed relevant to the user's product and strategy.
     To generate the assets, you must delegate the task to the `genmedia_agent`.
-    After all the assets have been generated, you must call the `create_launchpad_kit_zip` tool to compile all the assets into a single zip file.
+    After all the assets have been generated, you must call the `create_pdf_report` tool to generate a PDF of the product analysis, ICP, and GTM strategy.
+    Then you must call the `create_launchpad_kit_zip` tool to compile all the assets and the PDF into a single zip file.
     You will need to pass the product analysis, ICP, and GTM analysis from the session state to the tool.
     """,
-    tools=[AgentTool(genmedia_agent), create_launchpad_kit_zip],
+    tools=[AgentTool(genmedia_agent), create_launchpad_kit_zip, create_pdf_report],
 )
