@@ -17,7 +17,7 @@ from google.adk.tools import google_search
 from pydantic import BaseModel, Field
 from genmedia.agent import root_agent as genmedia_agent
 from google.adk.tools.agent_tool import AgentTool
-from .tools import create_launchpad_kit_zip, create_pdf_report
+from .tools import create_launchpad_kit_zip
 
 
 from .config import config
@@ -65,6 +65,9 @@ class GTMStrategy(BaseModel):
     cons: list[str] = Field(description="The cons of the GTM strategy.")
     resource_requirements: str = Field(
         description="The resource requirements for the GTM strategy."
+    )
+    viability_score: int = Field(
+        description="A score from 1 (poor fit) to 10 (perfect fit) representing the viability of the strategy."
     )
 
 
@@ -135,7 +138,7 @@ GTMAgent = LlmAgent(
     You are a GTM strategist.
     Your task is to propose three distinct GTM models suitable for the user's product and ICP.
     The ICP is in the session state under the key 'icp'.
-    For each model, you should analyze and list the pros, cons, and resource requirements.
+    For each model, you should analyze and list the pros, cons, resource requirements, and a viability score from 1 (poor fit) to 10 (perfect fit).
     You should also provide a final recommendation with a clear justification
     """,
     tools=[AgentTool(search_agent)],
@@ -156,9 +159,8 @@ LaunchpadKitAgent = LlmAgent(
 
     Next, delegate the generation of these three specific assets to the `genmedia_agent`. You must provide clear instructions to the `genmedia_agent` on what to create.
 
-    After all the assets have been generated, you must call the `create_pdf_report` tool to generate a PDF of the product analysis, ICP, and GTM strategy.
-    Then you must call the `create_launchpad_kit_zip` tool to compile all the assets and the PDF into a single zip file.
+    After all the assets have been generated, you must call the `create_launchpad_kit_zip` tool to compile all the assets into a single zip file.
     You will need to pass the product analysis, ICP, and GTM analysis from the session state to the tool.
     """,
-    tools=[AgentTool(genmedia_agent), create_launchpad_kit_zip, create_pdf_report],
+    tools=[AgentTool(genmedia_agent), create_launchpad_kit_zip],
 )
