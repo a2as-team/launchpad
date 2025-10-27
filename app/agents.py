@@ -159,7 +159,7 @@ LaunchpadKitAgent = LlmAgent(
 
     Next, delegate the generation of these three specific assets to the `genmedia_agent`. You must provide clear instructions to the `genmedia_agent` on what to create.
 
-    After all the assets have been generated, you must call the `create_launchpad_kit_zip` tool to compile all the assets into a single zip file.
+    After all the assets have been generated, you must call the `create_launchpad_kit_zip` tool to compile all the assets and analysis data into a single zip file.
     You will need to pass the product analysis, ICP, and GTM analysis from the session state to the tool.
     """,
     tools=[AgentTool(genmedia_agent), create_launchpad_kit_zip],

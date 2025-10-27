@@ -18,7 +18,7 @@ export const Step1_Followup: React.FC<Step1_FollowupProps> = ({ question, onSubm
   };
 
   return (
-    <div className="text-center">
+    <div className="max-w-[568px] text-center">
       <h2 className="text-2xl font-semibold mb-4 text-gray-200">The agent has a follow-up question:</h2>
       <p className="text-gray-400 mb-6 bg-gray-900 p-4 rounded-lg border border-gray-700">{question}</p>
       <form onSubmit={handleSubmit}>

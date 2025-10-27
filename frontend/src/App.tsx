@@ -105,24 +105,32 @@ const App: React.FC = () => {
   const processAgentResponse = (data: any) => {
     if (!data || !Array.isArray(data)) return;
 
+    // First, specifically look for the GTM analysis from the correct agent
     const gtmMessage = data.find((msg: any) => msg.author === 'gtm_agent' && msg.actions?.stateDelta?.gtm_analysis?.strategies);
     if (gtmMessage) {
       const strategies = gtmMessage.actions.stateDelta.gtm_analysis.strategies;
       setGtmStrategies(strategies);
       setRecommendedModel(strategies.reduce((prev: GTMStrategy, current: GTMStrategy) => (prev.viability_score > current.viability_score) ? prev : current));
-      setFollowUpQuestion(null); // Clear question
-      setStep(2);
-    } else {
-      const lastMessage = data[data.length - 1];
-      if (lastMessage?.content?.parts[0]?.text) {
-        const outputText = lastMessage.content.parts[0].text;
-        if (outputText.startsWith('Launchpad Kit saved to')) {
-          const path = outputText.split(' ').pop();
-          setGeneratedAssets([{ name: 'launchpad_kit.zip', type: 'text', content: path }]);
-        } else {
-          // Assume any other text response is a follow-up question
-          setFollowUpQuestion(outputText);
-        }
+      setFollowUpQuestion(null); // Analysis is done, clear any lingering questions
+      setStep(2); // Move to the analysis/selection step
+      return; // Exit after handling
+    }
+
+    // If no GTM analysis, check for a text response from the main agent to use as a follow-up question
+    const lastMessage = data[data.length - 1];
+    if (lastMessage?.author === 'launchpad_agent' && lastMessage?.content?.parts[0]?.text) {
+      const outputText = lastMessage.content.parts[0].text;
+      
+      // Ensure it's not the final download link before setting it as a question
+      if (outputText.startsWith('Launchpad Kit saved to')) {
+        const path = outputText.split(' ').pop();
+        setDownloadLink(`/${path}`);
+        setGeneratedAssets([{ name: 'launchpad_kit.zip', type: 'text', content: path }]);
+        setFollowUpQuestion(null);
+      } else {
+        // This is a legitimate follow-up question
+        setFollowUpQuestion(outputText);
+        setStep(1); // Stay on step 1 to display the question
       }
     }
   };
@@ -159,16 +167,23 @@ const App: React.FC = () => {
       setGeneratedAssets([]);
       setGenerationProgress({});
       try {
+        // Simulate progress for media assets, which are generated first
         setGenerationProgress({ 'Landing Page Mockup': 'generating' });
-        await new Promise(res => setTimeout(res, 1500));
+        await new Promise(res => setTimeout(res, 1000));
         setGenerationProgress(prev => ({ ...prev, 'Landing Page Mockup': 'completed', 'Social Media Post': 'generating' }));
-        await new Promise(res => setTimeout(res, 1500));
+        await new Promise(res => setTimeout(res, 1000));
         setGenerationProgress(prev => ({ ...prev, 'Social Media Post': 'completed', 'Email Blast Copy': 'generating' }));
+        await new Promise(res => setTimeout(res, 1000));
         
+        // Mark media assets as done and start the report generation step
+        setGenerationProgress(prev => ({ ...prev, 'Email Blast Copy': 'completed', 'Analysis Reports': 'generating' }));
+        
+        // Call the agent to perform the final step: creating reports and zipping everything
         const data = await sendMessage(`My chosen GTM strategy is ${model.name}`);
         processAgentResponse(data);
 
-        setGenerationProgress(prev => ({ ...prev, 'Email Blast Copy': 'completed' }));
+        // Mark the final step as complete
+        setGenerationProgress(prev => ({ ...prev, 'Analysis Reports': 'completed' }));
       } catch (e) {
         console.error(e);
         setError(e instanceof Error ? e.message : 'An unknown error occurred during asset generation.');
@@ -234,7 +249,7 @@ const App: React.FC = () => {
   return (
     <div className='w-dvw'>
       <div className="bg-gray-900 text-white min-h-screen font-sans flex flex-col items-center p-4 sm:p-6 md:p-8">
-      <div className="mx-auto">
+      <div className="min-w-[568px] max-w-[900px] mx-auto">
         <header className="text-center mb-8">
           <div className="flex items-center justify-center gap-4 mb-2">
             <LaunchpadIcon />

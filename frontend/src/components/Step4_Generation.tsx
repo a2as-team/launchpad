@@ -15,6 +15,7 @@ const assetTypesToGenerate = [
   'Landing Page Mockup',
   'Social Media Post',
   'Email Blast Copy',
+  'Analysis Reports',
 ];
 
 export const Step4_Generation: React.FC<Step4_GenerationProps> = ({
