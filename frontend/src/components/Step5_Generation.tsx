@@ -67,7 +67,7 @@ export const Step5_Generation: React.FC<Step5_GenerationProps> = ({
       {isLoading && (
         <div className="mt-8">
           <p className="text-gray-400 animate-pulse">
-            The AI is working its magic...
+            Hang tight! Launchpad is working its magic...
           </p>
         </div>
       )}
