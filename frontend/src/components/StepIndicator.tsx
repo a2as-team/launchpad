@@ -4,7 +4,7 @@ interface StepIndicatorProps {
   currentStep: number;
 }
 
-const steps = ['Your Idea', 'Analysis', 'Select Strategy', 'Generate Kit'];
+const steps = ['Your Idea', 'Analysis', 'Select Strategy', 'Confirm Image', 'Download Kit'];
 
 export const StepIndicator: React.FC<StepIndicatorProps> = ({ currentStep }) => {
   return (

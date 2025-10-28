@@ -4,7 +4,8 @@ import { Step1_Input } from './components/Step1_Input';
 import { Step1_Followup } from './components/Step1_Followup';
 import { Step2_Analysis } from './components/Step2_Analysis';
 import { Step3_Selection } from './components/Step3_Selection';
-import { Step4_Generation } from './components/Step4_Generation';
+import { Step4_SocialPostConfirmation } from './components/Step4_SocialPostConfirmation';
+import { Step5_Generation } from './components/Step5_Generation';
 import { StepIndicator } from './components/StepIndicator';
 import { LaunchpadIcon } from './components/icons';
 import './App.css';
@@ -30,6 +31,7 @@ const App: React.FC = () => {
   const [gtmStrategies, setGtmStrategies] = useState<GTMStrategy[]>([]);
   const [recommendedModel, setRecommendedModel] = useState<GTMStrategy | null>(null);
   const [chosenGtmModel, setChosenGtmModel] = useState<GTMStrategy | null>(null);
+  const [imagePrompt, setImagePrompt] = useState<string | null>(null);
   const [generatedAssets, setGeneratedAssets] = useState<GeneratedAsset[]>([]);
   const [downloadLink, setDownloadLink] = useState<string | null>(null);
   
@@ -106,7 +108,7 @@ const App: React.FC = () => {
   const processAgentResponse = useCallback((data: any) => {
     if (!data || !Array.isArray(data)) return;
 
-    // First, check for GTM strategies, as this is a primary workflow step
+    // Check for GTM strategies
     const gtmMessage = data.find((msg: any) => msg.author === 'gtm_agent' && msg.actions?.stateDelta?.gtm_analysis?.strategies);
     if (gtmMessage) {
       const strategies = gtmMessage.actions.stateDelta.gtm_analysis.strategies;
@@ -117,7 +119,22 @@ const App: React.FC = () => {
       return;
     }
 
-    // If no GTM strategies, search the entire response for the final download link from the tool
+    // Check for image prompt for confirmation
+    // This is a two-part check: first find the prompt, then find the confirmation question.
+    const socialPostDraftMessage = data.find((msg: any) => msg.actions?.stateDelta?.social_post_draft?.image_prompt);
+    if (socialPostDraftMessage) {
+      const prompt = socialPostDraftMessage.actions.stateDelta.social_post_draft.image_prompt;
+      const confirmationMessage = data.find((msg: any) => msg.author === 'launchpad_kit_agent' && msg.content?.parts[0]?.text?.includes('Are you happy with this'));
+      
+      if (prompt && confirmationMessage) {
+        setImagePrompt(prompt);
+        setStep(4);
+        return;
+      }
+    }
+
+
+    // Check for final download link
     let downloadPath: string | null = null;
     for (const msg of data) {
       if (msg.author === 'launchpad_kit_agent' && msg.content?.parts) {
@@ -141,13 +158,13 @@ const App: React.FC = () => {
       return;
     }
 
-    // If nothing else, check for a follow-up question from the main agent
+    // Check for a follow-up question
     const lastMessage = data[data.length - 1];
     if (lastMessage?.author === 'launchpad_agent' && lastMessage?.content?.parts[0]?.text) {
       setFollowUpQuestion(lastMessage.content.parts[0].text);
       setStep(1);
     }
-  }, [setGtmStrategies, setRecommendedModel, setFollowUpQuestion, setStep, setDownloadLink, setGeneratedAssets]);
+  }, []);
 
   const handleStartAnalysis = useCallback(async (input: { idea: string }) => {
     setIsLoading(true);
@@ -167,8 +184,8 @@ const App: React.FC = () => {
 
   const handleSelectGtmModel = (model: GTMStrategy) => {
     setChosenGtmModel(model);
-    setStep(4);
-    handleGenerateAssets(model);
+    // This now triggers the first part of the generation process
+    handleGenerateAssets(model); 
   };
   
   const handleGoToSelection = () => {
@@ -178,33 +195,41 @@ const App: React.FC = () => {
   const handleGenerateAssets = useCallback(async (model: GTMStrategy) => {
       setIsLoading(true);
       setError(null);
-      setGeneratedAssets([]);
-      setGenerationProgress({});
-      try {
-        // Simulate progress for media assets, which are generated first
-        setGenerationProgress({ 'Landing Page Mockup': 'generating' });
-        await new Promise(res => setTimeout(res, 1000));
-        setGenerationProgress(prev => ({ ...prev, 'Landing Page Mockup': 'completed', 'Social Media Post': 'generating' }));
-        await new Promise(res => setTimeout(res, 1000));
-        setGenerationProgress(prev => ({ ...prev, 'Social Media Post': 'completed', 'Email Blast Copy': 'generating' }));
-        await new Promise(res => setTimeout(res, 1000));
-        
-        // Mark media assets as done and start the report generation step
-        setGenerationProgress(prev => ({ ...prev, 'Email Blast Copy': 'completed', 'Analysis Reports': 'generating' }));
-        
-        // Call the agent to perform the final step: creating reports and zipping everything
-        const data = await sendMessage(`My chosen GTM strategy is ${model.name}`);
-        processAgentResponse(data);
-
-        // Mark the final step as complete
-        setGenerationProgress(prev => ({ ...prev, 'Analysis Reports': 'completed' }));
-      } catch (e) {
-        console.error(e);
-        setError(e instanceof Error ? e.message : 'An unknown error occurred during asset generation.');
-      } finally {
-        setIsLoading(false);
-      }
+      // Don't set step to 5 yet. The agent will return a prompt and processAgentResponse will set step to 4.
+      const data = await sendMessage(`My chosen GTM strategy is ${model.name}`);
+      processAgentResponse(data);
+      setIsLoading(false);
     }, [sendMessage, processAgentResponse]);
+
+  const handleConfirmImagePrompt = useCallback(async (prompt: string) => {
+    setIsLoading(true);
+    setError(null);
+    setStep(5); // Move to the final generation screen
+    setGenerationProgress({ 'Social Media Image': 'generating' });
+
+    try {
+      // Send the confirmed prompt to the agent
+      const data = await sendMessage(prompt);
+      processAgentResponse(data);
+
+      // Simulate progress for other assets
+      setGenerationProgress(prev => ({ ...prev, 'Social Media Image': 'completed', 'Landing Page Mockup': 'generating' }));
+      await new Promise(res => setTimeout(res, 1000));
+      setGenerationProgress(prev => ({ ...prev, 'Landing Page Mockup': 'completed', 'Email Blast Copy': 'generating' }));
+      await new Promise(res => setTimeout(res, 1000));
+      setGenerationProgress(prev => ({ ...prev, 'Email Blast Copy': 'completed', 'Analysis Reports': 'generating' }));
+      
+      // The final zip file creation is handled by the agent response, so we just wait for it.
+      // The final 'completed' status for reports will be set when the download link is available.
+      
+    } catch (e) {
+      console.error(e);
+      setError(e instanceof Error ? e.message : 'An unknown error occurred during asset generation.');
+    } finally {
+      setIsLoading(false);
+    }
+  }, [sendMessage, processAgentResponse]);
+
 
   const handleDownloadKit = useCallback(() => {
     if (downloadLink) {
@@ -218,6 +243,7 @@ const App: React.FC = () => {
     setGtmStrategies([]);
     setRecommendedModel(null);
     setChosenGtmModel(null);
+    setImagePrompt(null);
     setGeneratedAssets([]);
     setDownloadLink(null);
     setIsLoading(false);
@@ -238,8 +264,10 @@ const App: React.FC = () => {
       case 3:
         return <Step3_Selection models={gtmStrategies} onSelect={handleSelectGtmModel} />;
       case 4:
+        return imagePrompt && <Step4_SocialPostConfirmation imagePrompt={imagePrompt} onConfirm={handleConfirmImagePrompt} isLoading={isLoading} />;
+      case 5:
         return chosenGtmModel && (
-          <Step4_Generation
+          <Step5_Generation
             modelName={chosenGtmModel.name}
             progress={generationProgress}
             assets={generatedAssets}

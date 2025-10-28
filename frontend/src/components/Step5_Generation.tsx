@@ -2,7 +2,7 @@ import React from 'react';
 import { Spinner } from './Spinner';
 
 // Assuming GeneratedAsset and GtmModel types are defined in App.tsx
-interface Step4_GenerationProps {
+interface Step5_GenerationProps {
   modelName: string;
   progress: Record<string, string>;
   assets: { name: string; type: 'image' | 'text'; content: string }[];
@@ -13,13 +13,13 @@ interface Step4_GenerationProps {
 }
 
 const assetTypesToGenerate = [
+  'Social Media Image',
   'Landing Page Mockup',
-  'Social Media Post',
   'Email Blast Copy',
   'Analysis Reports',
 ];
 
-export const Step4_Generation: React.FC<Step4_GenerationProps> = ({
+export const Step5_Generation: React.FC<Step5_GenerationProps> = ({
   modelName,
   progress,
   assets,
