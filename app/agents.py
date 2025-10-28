@@ -12,15 +12,13 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-from google.adk.agents import LlmAgent
+from google.adk.agents import LlmAgent, Agent
 from google.adk.tools import google_search
 from pydantic import BaseModel, Field
-from genmedia.agent import root_agent as genmedia_agent
 from google.adk.tools.agent_tool import AgentTool
 from .tools import create_launchpad_kit_zip
 from .media_tools import generate_image
 from google.adk.tools import load_artifacts
-
 
 from .config import config
 
@@ -167,6 +165,24 @@ media_agent = LlmAgent(
     tools=[generate_image, load_artifacts]
 )
 
+# SocialPostAgent = LlmAgent(
+#     name="SocialPostAgent",
+#     model=config.worker_model,
+#     description="Use this tool to draft social media post text and a suggested image prompt.",
+#     instruction='''You are a social media marketing expert.
+#     Your goal is to create a complete social media post with text and an image, with user confirmation for the image prompt.
+
+#     1. First, write engaging text for a post based on the 'product_idea' and 'icp_analysis'.
+#     2. Second, based on the text you just wrote, create a short, descriptive prompt for an image that would visually represent the post.
+#     3. **IMPORTANT**: You MUST now show the user the 'image_prompt' you created and ask for their confirmation before proceeding. For example, say "Here is the prompt for the image: [prompt]. Are you happy with this?".
+#     4. If the user confirms, call the 'image_and_video_generation_agent' tool with the image prompt.
+#     5. If the user is not happy, ask them for a new prompt and use that to call the tool.
+#     6. Your final output should be the post text and the path to the image returned by the tool.
+#     If the required information is missing, respond that you need it first.''',
+#     tools=[AgentTool(media_agent)],
+#     output_key="social_post_draft",
+# )
+
 SocialPostAgent = LlmAgent(
     name="SocialPostAgent",
     model=config.worker_model,
@@ -181,6 +197,7 @@ SocialPostAgent = LlmAgent(
     output_schema=SocialPostDraft,
     output_key="social_post_draft",
 )
+
 
 ValidationPlanAgent = LlmAgent(
     name="ValidationPlanAgent",
@@ -207,7 +224,7 @@ LaunchpadKitAgent = LlmAgent(
     2.  **Confirm Image Prompt**: You MUST show the user the `image_prompt` from the draft and ask for their confirmation. Say: "Here is the suggested image prompt for the social media post: '[image_prompt]'. Are you happy with this, or would you like to provide a different one?"
     3.  **Wait for User Input**: Wait for the user to either confirm or provide a new prompt.
     4.  **Generate Image**: Once you have the final prompt from the user, call the `image_and_video_generation_agent` tool to generate the image.
-    5.  **Generate Other Assets**: After the image is generated, decide on the two other most impactful *copy* assets to create based on the chosen GTM strategy (e.g., a landing page mockup, an email blast). Delegate the generation of these two assets to the `genmedia_agent`.
+    5.  **Generate Other Assets**: After the image is generated, decide on the two other most impactful *copy* assets to create based on the chosen GTM strategy (e.g., a landing page mockup, an email blast). Generate these assets yourself.
     6.  **Create Validation Plan**: Call the `ValidationPlanAgent` to create the validation plan.
     7.  **Compile Kit**: After all assets have been generated, call the `create_launchpad_kit_zip` tool to compile everything into a single zip file. You will need to pass all the analysis data and generated assets from the session state to the tool.
     """,
@@ -215,7 +232,8 @@ LaunchpadKitAgent = LlmAgent(
         AgentTool(SocialPostAgent),
         AgentTool(ValidationPlanAgent),
         AgentTool(media_agent),
-        AgentTool(genmedia_agent),
         create_launchpad_kit_zip
     ],
 )
+
+
