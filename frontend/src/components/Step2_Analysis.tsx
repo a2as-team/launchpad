@@ -1,13 +1,15 @@
 import React from 'react';
-import type { GTMStrategy } from '../App'; // Assuming types are in App.tsx for now
+import type { GTMStrategy } from '../App';
+import { Spinner } from './Spinner';
 
 interface Step2_AnalysisProps {
   recommendedModel: GTMStrategy;
   onSelect: (model: GTMStrategy) => void;
   onChooseDifferent: () => void;
+  isLoading: boolean;
 }
 
-export const Step2_Analysis: React.FC<Step2_AnalysisProps> = ({ recommendedModel, onSelect, onChooseDifferent }) => {
+export const Step2_Analysis: React.FC<Step2_AnalysisProps> = ({ recommendedModel, onSelect, onChooseDifferent, isLoading }) => {
   return (
     <div className="text-center">
       <h2 className="text-2xl font-semibold mb-4 text-gray-200">Analysis Complete</h2>
@@ -39,13 +41,22 @@ export const Step2_Analysis: React.FC<Step2_AnalysisProps> = ({ recommendedModel
       <div className="mt-8 flex justify-center gap-4">
         <button
           onClick={() => onSelect(recommendedModel)}
-          className="bg-purple-600 hover:bg-purple-700 text-white font-bold py-3 px-8 rounded-lg transition-transform transform hover:scale-105"
+          className="bg-purple-600 hover:bg-purple-700 text-white font-bold py-3 px-8 rounded-lg transition-transform transform hover:scale-105 flex items-center gap-2"
+          disabled={isLoading}
         >
-          Generate Kit with this Strategy
+          {isLoading ? (
+            <>
+              <Spinner />
+              Generating...
+            </>
+          ) : (
+            'Generate Kit with this Strategy'
+          )}
         </button>
         <button
           onClick={onChooseDifferent}
           className="bg-gray-700 hover:bg-gray-600 text-white font-bold py-3 px-8 rounded-lg transition-transform transform hover:scale-105"
+          disabled={isLoading}
         >
           See Other Options
         </button>

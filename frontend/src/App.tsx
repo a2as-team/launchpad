@@ -260,9 +260,9 @@ const App: React.FC = () => {
         }
         return <Step1_Input onNext={handleStartAnalysis} isLoading={isLoading} />;
       case 2:
-        return recommendedModel && <Step2_Analysis recommendedModel={recommendedModel} onSelect={handleSelectGtmModel} onChooseDifferent={handleGoToSelection} />;
+        return recommendedModel && <Step2_Analysis recommendedModel={recommendedModel} onSelect={handleSelectGtmModel} onChooseDifferent={handleGoToSelection} isLoading={isLoading} />;
       case 3:
-        return <Step3_Selection models={gtmStrategies} onSelect={handleSelectGtmModel} />;
+        return <Step3_Selection models={gtmStrategies} onSelect={handleSelectGtmModel} isLoading={isLoading} />;
       case 4:
         return imagePrompt && <Step4_SocialPostConfirmation imagePrompt={imagePrompt} onConfirm={handleConfirmImagePrompt} isLoading={isLoading} />;
       case 5:
